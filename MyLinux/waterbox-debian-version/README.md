@@ -1,219 +1,219 @@
-# Waterbox para Debian 13 (Trixie)
+# Waterbox for Debian 13 (Trixie)
 
-Sandbox seguro para executar agentes CLI de IA (como o **Claude Code** e o **Codex**) usando **systemd-nspawn**, adaptado para Debian 13.
+A secure sandbox for running CLI AI agents (such as **Claude Code** and **Codex**) using **systemd-nspawn**, adapted for Debian 13.
 
-Este script é uma adaptação do [waterbox original](https://github.com/morkin1792) criado por **morkin1792** (baseado em Arch), portado para distribuições baseadas em **Debian** — sem necessidade de ajustes manuais pós-instalação.
+This script is an adaptation of the [original waterbox](https://github.com/morkin1792) created by **morkin1792** (Arch-based), ported to Debian-based distributions — with no manual post-installation adjustments required.
 
-> **Versão:** `v1.23-debian` — porte fiel da v1.23 do upstream, trazendo múltiplos ambientes, suporte a Codex, isolamento por **ID-mapping** (user namespace), autostart/restauração de sessão, agendamento e recursos de jogos.
-
----
-
-## O que é o Waterbox?
-
-Um contêiner **isolado por namespaces, usuário e rede**, que oferece um terminal interativo completo (ZSH + tmux) com as ferramentas de desenvolvimento já instaladas. Ideal para:
-
-- Rodar agentes de IA em modo *bypass* (permissões elevadas) **sem expor o sistema host**.
-- Testar scripts ou comandos potencialmente perigosos.
-- Compartilhar apenas diretórios específicos do host, de forma controlada.
-
-O container usa o **kernel do host**, mas com:
-
-- **ID-mapping (user namespace):** por padrão o root de dentro do container **não** é o root do host. O usuário interno (`water`, uid 1000) é mapeado para o seu usuário do host apenas nos diretórios que você compartilha; o root do container fica sem privilégio no host. (Em filesystems que não suportam ID-mapping, como mídia *live*, existe o fallback explícito `--unsafe-host-root`, que recria o comportamento antigo "root do container = root do host".)
-- **Rede isolada** por `veth`, com o host acessível de dentro como `host` (ex.: `host:3000` para serviços locais).
-- **Limites de recursos** (RAM, CPU, I/O e nº de processos) para o container não derrubar o host.
+> **Version:** `v1.23-debian` — a faithful port of the upstream v1.23, bringing multiple environments, Codex support, user-namespace **ID-mapping** isolation, autostart/session restore, scheduling, and gaming capabilities.
 
 ---
 
-## Principais recursos desta versão
+## What is Waterbox?
 
-- **Múltiplos ambientes:** boxes independentes (rootfs, pacotes, contas, shares e rede próprios). Use um para trabalho e outro para jogos, por exemplo.
-- **Dois agentes:** Claude Code e Codex, instalados via `npm`. As contas são compartilhadas entre os agentes (`agent-env`): uma conta vale para os dois, cada um com seu login, e o histórico de conversas é compartilhado entre contas do mesmo agente.
-- **GUI:** encaminhamento de display. **Wayland ligado por padrão** (isola bem os clientes); **X11 desligado por padrão** (sem isolamento entre clientes) — habilite com `--x11` conscientemente. GPU (`/dev/dri`) compartilhada por padrão.
-- **Jogos:** `--game` (= `--gui` + `--audio` + `--gamepad`), Wine + DXVK em ambientes criados com `--game`, multiarch i386, e passagem opcional de `--usb`, `--audio` e `--gamepad`.
-- **Autostart + restauração de sessão:** o box pode subir junto com o host; após uma queda inesperada (falta de energia, reboot), as sessões tmux e os chats dos agentes são restaurados.
-- **Agendamento:** `wake-claude` (abre a janela de cota de 5h de uma conta Claude, mesmo com o box desligado) e `schedule-command` (envia um comando a uma sessão viva num horário).
-- **Compartilhamento de pastas** com ID-mapping (dono correto dentro da box).
-- **Statusline do Claude Code**, tema **oh-my-posh** e barra do **tmux** por conta/ambiente.
+An isolated container (namespace, user, and network isolation) that provides a complete interactive terminal (ZSH + tmux) with development tooling preinstalled. It is well suited to:
 
----
+- Running AI agents in *bypass* mode (elevated permissions) **without exposing the host system**.
+- Testing potentially dangerous scripts or commands.
+- Sharing only specific host directories, in a controlled manner.
 
-## Diferenças em relação ao original (Arch)
+The container runs on the **host kernel**, but with:
 
-- **Base Debian:** usa `debootstrap` em vez do tarball/`pacman` do Arch.
-- **Pacotes** mapeados para os repositórios Debian; instalação resiliente (se um nome divergir, o pacote é pulado em vez de abortar o bootstrap).
-- **Multiarch i386** (`dpkg --add-architecture i386`) no lugar do `[multilib]` do Arch, para jogos 32-bit.
-- **Claude Code, Codex e oh-my-posh** instalados no ambiente do usuário (npm / instalador oficial), já que não estão nos repositórios Debian. `zsh-history-substring-search` é clonado no bootstrap.
-- **Dotfiles de vim/nano** baixados do seu próprio GitHub (configurável por `WATERBOX_DOTFILES_URL`).
-- **Auto-update desligado por padrão** (para nunca sobrescrever o porte Debian pelo script Arch). Habilite apontando `WATERBOX_UPDATE_URL` para a URL raw do seu próprio waterbox Debian.
+- **ID-mapping (user namespace):** by default, the container's root is **not** the host's root. The internal user (`water`, uid 1000) is mapped to your host user only within the directories you explicitly share; the container's root remains unprivileged on the host. (On filesystems that do not support ID-mapping, such as *live* media, an explicit `--unsafe-host-root` fallback reproduces the legacy behaviour in which the container's root equals the host's root.)
+- **Isolated networking** via `veth`, with the host reachable from inside as `host` (e.g. `host:3000` for local services).
+- **Resource limits** (RAM, CPU, I/O, and process count) so the container cannot take down the host.
 
 ---
 
-## Dependências (no host)
+## Key Features of This Version
 
-Antes de usar, instale no Debian:
+- **Multiple environments:** independent boxes (each with its own rootfs, packages, accounts, shares, and network). Use one for work and another for gaming, for example.
+- **Two agents:** Claude Code and Codex, installed via `npm`. Accounts are shared across agents (`agent-env`): a single account applies to both, each keeping its own login, while conversation history is shared across accounts of the same agent.
+- **GUI:** display forwarding. **Wayland is on by default** (it isolates clients well); **X11 is off by default** (it provides no isolation between clients) — enable it deliberately with `--x11`. The GPU (`/dev/dri`) is shared by default.
+- **Gaming:** `--game` (= `--gui` + `--audio` + `--gamepad`), Wine + DXVK in environments created with `--game`, i386 multiarch, and optional `--usb`, `--audio`, and `--gamepad` passthrough.
+- **Autostart + session restore:** the box can start together with the host; after an unexpected shutdown (power loss, reboot), tmux sessions and agent chats are restored.
+- **Scheduling:** `wake-claude` (opens a Claude account's rolling 5-hour quota window, even while the box is powered off) and `schedule-command` (sends a command to a live session at a set time).
+- **Directory sharing** with ID-mapping (correct ownership inside the box).
+- **Claude Code statusline**, the **oh-my-posh** theme, and a per-account/per-environment **tmux** status bar.
+
+---
+
+## Differences From the Original (Arch)
+
+- **Debian base:** uses `debootstrap` instead of the Arch tarball/`pacman`.
+- **Packages** mapped to Debian repositories, with a resilient install (if a name differs, the package is skipped rather than aborting the bootstrap).
+- **i386 multiarch** (`dpkg --add-architecture i386`) in place of Arch's `[multilib]`, for 32-bit games.
+- **Claude Code, Codex, and oh-my-posh** are installed into the user's environment (npm / official installer), as they are not available in the Debian repositories. `zsh-history-substring-search` is cloned during bootstrap.
+- **vim/nano dotfiles** are fetched from your own GitHub (configurable via `WATERBOX_DOTFILES_URL`).
+- **Auto-update is disabled by default** (so it never overwrites the Debian port with the Arch script). Enable it by pointing `WATERBOX_UPDATE_URL` at the raw URL of your own Debian waterbox.
+
+---
+
+## Host Dependencies
+
+Before using Waterbox, install the following on Debian:
 
 ```bash
 sudo apt update
 sudo apt install debootstrap systemd-container iptables iproute2 curl gnupg python3 acl
 ```
 
-> `acl` (comando `setfacl`) só é necessário se você for usar `--usb` ou `--gamepad`. Na primeira execução, o waterbox também detecta ferramentas faltando e oferece instalá-las.
+> `acl` (the `setfacl` command) is only required if you intend to use `--usb` or `--gamepad`. On first run, Waterbox also detects missing tools and offers to install them.
 
 ---
 
-## Instalação do script
+## Installing the Script
 
-Clone o repositório e entre na pasta do porte Debian:
+Clone the repository and change into the Debian port directory:
 
 ```bash
 git clone https://github.com/Mr-Zer00/MyLinux.git
 cd MyLinux/MyLinux/waterbox-debian-version
 ```
 
-Copie o script para um diretório do `PATH` e torne-o executável:
+Copy the script to a directory on your `PATH` and make it executable:
 
 ```bash
 sudo cp waterbox /usr/bin/waterbox
 sudo chmod +x /usr/bin/waterbox
 ```
 
-Confira a versão:
+Verify the version:
 
 ```bash
-waterbox version      # ex.: waterbox v1.23-debian.3
+waterbox version      # e.g. waterbox v1.23-debian.3
 ```
 
-Inicie:
+Start it:
 
 ```bash
 waterbox
 ```
 
-Na primeira execução, o waterbox:
+On first run, Waterbox will:
 
-1. Instala um pequeno **helper root** imutável (pede sua senha uma vez; é o que permite as operações privilegiadas sem `sudo` aberto).
-2. Cria o primeiro ambiente (`main`) — pergunta se é para jogos.
-3. Faz o **bootstrap** de um Debian mínimo em `~/.waterbox/root` (debootstrap + apt + npm). Leva alguns minutos, dependendo da conexão.
-4. Sobe o container e abre uma **sessão tmux** dentro dele.
+1. Install a small, immutable **root helper** (it asks for your password once; this is what allows privileged operations without an open `sudo`).
+2. Create the first environment (`main`) — it asks whether the environment is for gaming.
+3. **Bootstrap** a minimal Debian system in `~/.waterbox/root` (debootstrap + apt + npm). This takes a few minutes, depending on your connection.
+4. Start the container and attach a **tmux session** inside it.
 
 ---
 
-## Primeiro uso (dentro da box)
+## First Use (Inside the Box)
 
 ```bash
-agent-env            # cria/escolhe a conta e faz login (uma vez em cada agente)
-claude               # roda o Claude Code na conta ativa
-codex                # roda o Codex na conta ativa
+agent-env            # create/select the account and sign in (once per agent)
+claude               # run Claude Code in the active account
+codex                # run Codex in the active account
 ```
 
-- Detachar sem fechar a sessão: **`Ctrl-b d`**. Reanexar depois: `waterbox` no host.
-- Encerrar a sessão: `exit` ou `Ctrl-d`.
-- Novo projeto com `claude remote-control` numa pasta própria: `waterbox-rc <pasta>`.
+- Detach without closing the session: **`Ctrl-b d`**. Reattach later: run `waterbox` on the host.
+- End the session: `exit` or `Ctrl-d`.
+- Start `claude remote-control` for a project folder of its own: `waterbox-rc <folder>`.
 
-Faça backup de **`~/.agent-env`** (dentro da box) para guardar os logins de todos os agentes + o histórico de conversas compartilhado.
+Back up **`~/.agent-env`** (inside the box) to preserve the logins for all agents plus the shared conversation history.
 
 ---
 
-## Uso (comandos)
+## Usage (Commands)
 
 ### Box
 
-| Comando | Descrição |
+| Command | Description |
 | ----- | ----- |
-| `waterbox` / `waterbox start [<sessão>]` | Inicia o box (se preciso) e anexa. Sem sessão, abre um menu para anexar/criar. Tab completa sessões vivas. |
-| `waterbox start --here` | Compartilha o diretório atual e abre uma nova sessão dentro dele. |
-| `waterbox stop` | Desliga o box graciosamente (preserva os dados). |
-| `waterbox restart` | `stop` + `start` (use após mudar flags de GUI/GPU/USB/áudio). |
-| `waterbox status` | Mostra se o box está rodando e seus limites de recursos. |
-| `waterbox reset` | Apaga a rootfs e reconstrói do zero (pergunta o que manter: home, shares, wakes). |
-| `waterbox autostart [on\|off\|status]` | Sobe o box junto com o host e restaura sessões após queda. |
-| `waterbox update` | Auto-update (desligado por padrão neste porte; veja `WATERBOX_UPDATE_URL`). |
-| `waterbox version` | Mostra a versão. |
-| `waterbox help` | Ajuda. `waterbox <comando> --help` detalha cada um. |
+| `waterbox` / `waterbox start [<session>]` | Starts the box (if needed) and attaches. With no session, it opens a menu to attach or create one. Tab-completes live sessions. |
+| `waterbox start --here` | Shares the current directory and opens a new session inside it. |
+| `waterbox stop` | Powers the box off gracefully (data is preserved). |
+| `waterbox restart` | `stop` + `start` (use it after changing GUI/GPU/USB/audio flags). |
+| `waterbox status` | Shows whether the box is running, and its resource limits. |
+| `waterbox reset` | Wipes the rootfs and rebuilds it from scratch (prompts for what to keep: home, shares, wakes). |
+| `waterbox autostart [on\|off\|status]` | Starts the box with the host and restores sessions after a crash. |
+| `waterbox update` | Self-update (disabled by default in this port; see `WATERBOX_UPDATE_URL`). |
+| `waterbox version` | Prints the version. |
+| `waterbox help` | Help. `waterbox <command> --help` details each command. |
 
-### Ambientes
+### Environments
 
-| Comando | Descrição |
+| Command | Description |
 | ----- | ----- |
-| `waterbox env` | Menu de ambientes (Enter inicia · `a` novo · `r` renomeia · `d` apaga). |
-| `waterbox env list` | Lista ambientes e estado (running / stopped / not built). |
-| `waterbox env create <nome> [--game]` | Cria um ambiente (construído no primeiro start; `--game` já traz Wine). |
-| `waterbox env rename <old> <new>` | Renomeia (mesmo com o box rodando). |
-| `waterbox env delete <nome>` | Destrói a rootfs do ambiente (precisa estar parado; você digita o nome para confirmar). |
-| `--env <nome>` | Escolhe o ambiente em qualquer comando acima. |
+| `waterbox env` | Environment menu (Enter starts · `a` new · `r` rename · `d` delete). |
+| `waterbox env list` | Lists environments and their state (running / stopped / not built). |
+| `waterbox env create <name> [--game]` | Creates an environment (built on first start; `--game` ships with Wine). |
+| `waterbox env rename <old> <new>` | Renames it (even while the box is running). |
+| `waterbox env delete <name>` | Destroys the environment's rootfs (it must be stopped; you type the name to confirm). |
+| `--env <name>` | Selects the environment for any of the commands above. |
 
-### Compartilhamento
+### Sharing
 
-| Comando | Descrição |
+| Command | Description |
 | ----- | ----- |
-| `waterbox share add "<path>"` | Compartilha uma pasta do host dentro de `~/workspace` (permitido dentro da sua home, ou em `/mnt`, `/media`, `/run/media` que você possua). Mapeia o dono corretamente (ID-mapping). |
-| `waterbox share detach "<path>"` | Remove o compartilhamento (ao vivo; só desmonta, nunca apaga arquivos). |
-| `waterbox share list` | Lista as pastas compartilhadas. |
+| `waterbox share add "<path>"` | Shares a host directory inside `~/workspace` (allowed within your home, or in `/mnt`, `/media`, `/run/media` directories you own). Ownership is mapped correctly (ID-mapping). |
+| `waterbox share detach "<path>"` | Removes the share (live; it only unmounts and never deletes files). |
+| `waterbox share list` | Lists the shared directories. |
 
-### Agendamento
+### Scheduling
 
-| Comando | Descrição |
+| Command | Description |
 | ----- | ----- |
-| `waterbox wake-claude [<conta> <HH:MM> [once\|daily]]` | **(Só Claude)** Abre a janela de cota de 5h de uma conta num horário — dispara mesmo com o box desligado. Sem argumentos, abre um gerenciador. |
-| `waterbox schedule-command [<sessão> <HH:MM> "<cmd>" [once\|daily]]` | Digita `<cmd>` + Enter numa sessão viva no horário. `""` envia só Enter. |
+| `waterbox wake-claude [<account> <HH:MM> [once\|daily]]` | **(Claude only)** Opens an account's rolling 5-hour quota window at a set time — it fires even while the box is powered off. With no arguments, it opens a manager. |
+| `waterbox schedule-command [<session> <HH:MM> "<cmd>" [once\|daily]]` | Types `<cmd>` + Enter into a live session at the set time. `""` sends Enter only. |
 
-### Contas (dentro da box)
+### Accounts (Inside the Box)
 
-| Comando | Descrição |
+| Command | Description |
 | ----- | ----- |
-| `agent-env` | Menu de contas (vale para todos os agentes). `load`/`add`/`default`/`usage`/`delete`/`help`. |
-| `claude` / `codex` | Roda o agente na conta ativa. |
+| `agent-env` | Account menu (applies to all agents): `load` / `add` / `default` / `usage` / `delete` / `help`. |
+| `claude` / `codex` | Runs the agent in the active account. |
 
 ---
 
-## Flags de boot (start / restart)
+## Boot Flags (start / restart)
 
-| Flag | Efeito |
+| Flag | Effect |
 | ----- | ----- |
-| `--gui` / `--no-gui` | Liga/desliga o encaminhamento de display. |
-| `--x11` | Expõe X11/Xwayland explicitamente (⚠ X11 não isola clientes). |
-| `--no-gpu` | Não compartilha `/dev/dri`. |
-| `--usb` | Compartilha USB (⚠ acesso bruto a **todos** os dispositivos USB). |
-| `--audio` | Som (entrada e saída) via ponte Pulse isolada no host (⚠ acessa o microfone). |
-| `--gamepad` | Passa os controles conectados no momento. |
-| `--game` | Pacote de jogos: `--gui` + `--audio` + `--gamepad`. |
-| `--here` | Compartilha o diretório atual e abre a sessão nele. |
-| `--env <nome>` | Escolhe o ambiente. |
+| `--gui` / `--no-gui` | Enables/disables display forwarding. |
+| `--x11` | Exposes X11/Xwayland explicitly (⚠ X11 does not isolate clients). |
+| `--no-gpu` | Does not share `/dev/dri`. |
+| `--usb` | Shares USB (⚠ raw access to **every** attached USB device). |
+| `--audio` | Audio (input and output) through a sandboxed Pulse bridge on the host (⚠ can access the microphone). |
+| `--gamepad` | Passes in the controllers connected at that moment. |
+| `--game` | Gaming bundle: `--gui` + `--audio` + `--gamepad`. |
+| `--here` | Shares the current directory and opens the session in it. |
+| `--env <name>` | Selects the environment. |
 
-> As flags de dispositivo valem **no boot**: para mudá-las num box já rodando, use `waterbox restart` com as flags desejadas.
-
----
-
-## Segurança (resumo)
-
-- O root do container **não** é o root do host (ID-mapping). As únicas pontes para fora são os diretórios que você compartilha, mapeados para o seu usuário.
-- **X11 (`--x11`)** entrega o display inteiro ao box (qualquer cliente X pode registrar teclas, capturar a tela e injetar eventos). Por isso é opt-in. No Wayland, os apps só-X11 usam um servidor X próprio da box (quando `xwayland-satellite` estiver disponível na sua versão do Debian).
-- `--usb`, `--audio` e `--gamepad` ampliam o acesso do box a hardware; use só quando precisar.
-- As operações privilegiadas passam por um **helper root imutável** com regra `sudo` restrita a esse único binário (verbos fixos e validados), em vez de um `sudo` aberto.
+> Device flags apply **at boot**: to change them on a box that is already running, use `waterbox restart` with the desired flags.
 
 ---
 
-## Localizações e configuração
+## Security (Summary)
 
-**Arquivos no host:**
+- The container's root is **not** the host's root (ID-mapping). The only bridges to the outside are the directories you share, mapped to your user.
+- **X11 (`--x11`)** hands the entire display to the box (any X client can log keystrokes, capture the screen, and inject events). It is therefore opt-in. On Wayland, X11-only apps use the box's own X server (when `xwayland-satellite` is available in your Debian release).
+- `--usb`, `--audio`, and `--gamepad` widen the box's access to hardware; use them only when needed.
+- Privileged operations go through an **immutable root helper** governed by a `sudo` rule restricted to that single binary (fixed, validated verbs), rather than an open `sudo`.
 
-- Primeiro ambiente: `~/.waterbox/root` (rootfs) · demais em `~/.waterbox/envs/<n>/`.
-- Backup recomendado: `~/.waterbox/root/home/water/.agent-env` (logins + histórico).
-- Host acessível de dentro: `host` (ou o hostname real), IP `10.20.(30+n).1`.
+---
 
-**Variáveis de ambiente úteis:**
+## Locations and Configuration
 
-| Variável | Para quê |
+**Files on the host:**
+
+- First environment: `~/.waterbox/root` (rootfs) · others under `~/.waterbox/envs/<n>/`.
+- Recommended backup: `~/.waterbox/root/home/water/.agent-env` (logins + history).
+- Host reachable from inside: `host` (or the real hostname), IP `10.20.(30+n).1`.
+
+**Useful environment variables:**
+
+| Variable | Purpose |
 | ----- | ----- |
-| `DEBIAN_RELEASE` | Release do Debian no bootstrap (padrão `trixie`). |
-| `DEB_MIRROR` | Mirror do apt no bootstrap. |
-| `WATERBOX_DOTFILES_URL` | Base das URLs do `vimrc`/`nanorc` (baixa `<base>/vimrc` e `<base>/nanorc`). |
-| `WATERBOX_UPDATE_URL` | Habilita o auto-update apontando para a URL raw do seu waterbox Debian. |
-| `WATERBOX_GUI` | `1`/`0` força GUI ligada/desligada (padrão: auto — ligada no Wayland). |
+| `DEBIAN_RELEASE` | Debian release used at bootstrap (default `trixie`). |
+| `DEB_MIRROR` | apt mirror used at bootstrap. |
+| `WATERBOX_DOTFILES_URL` | Base URL for `vimrc`/`nanorc` (fetches `<base>/vimrc` and `<base>/nanorc`). |
+| `WATERBOX_UPDATE_URL` | Enables self-update by pointing at the raw URL of your Debian waterbox. |
+| `WATERBOX_GUI` | `1`/`0` forces GUI on/off (default: auto — on under Wayland). |
 
 ---
 
-## Créditos
+## Credits
 
-- Projeto original (Arch): **morkin1792** — <https://github.com/morkin1792/mylinux>
-- Porte para Debian: **Mr-Zer00** — <https://github.com/Mr-Zer00/MyLinux>
+- Original project (Arch): **morkin1792** — <https://github.com/morkin1792/mylinux>
+- Debian port: **Mr-Zer00** — <https://github.com/Mr-Zer00/MyLinux>
